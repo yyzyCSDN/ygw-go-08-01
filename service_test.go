@@ -60,3 +60,33 @@ func TestBatchAndReport(t *testing.T) {
 		t.Fatalf("CSV records=%d err=%v", len(records), err)
 	}
 }
+
+func TestDeniedChannelDoesNotConsumeQuota(t *testing.T) {
+	service, _, quota := testService(t, NewMemoryReceipts())
+	service.catalog = NewMemoryCatalog(Coupon{
+		Code:               "WEBONLY",
+		Kind:               DiscountFixed,
+		Value:              500,
+		StartsAt:           service.now().Add(-time.Minute),
+		EndsAt:             service.now().Add(time.Minute),
+		AllowedChannels:    []string{"web"},
+		MaxUsesPerCustomer: 1,
+	})
+	request := RedemptionRequest{CouponCode: "WEBONLY", CustomerID: "customer", OrderID: "store-order", Channel: "store", Subtotal: 2000}
+	if _, err := service.Redeem(context.Background(), request); !errors.Is(err, ErrChannelDenied) {
+		t.Fatalf("expected channel denial, got %v", err)
+	}
+	if got := quota.Used("WEBONLY", "customer"); got != 0 {
+		t.Fatalf("denied attempt consumed quota: %d", got)
+	}
+
+	request.OrderID = "web-order"
+	request.Channel = "web"
+	if _, err := service.Redeem(context.Background(), request); err != nil {
+		t.Fatalf("valid follow-up failed: %v", err)
+	}
+	request.OrderID = "web-order-2"
+	if _, err := service.Redeem(context.Background(), request); !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("expected successful redemption to consume quota, got %v", err)
+	}
+}

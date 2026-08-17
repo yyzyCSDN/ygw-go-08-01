@@ -43,11 +43,11 @@ func (s *Service) Redeem(ctx context.Context, request RedemptionRequest) (Redemp
 	if err != nil {
 		return Redemption{}, fmt.Errorf("load coupon %s: %w", request.CouponCode, err)
 	}
-	if err := s.quota.Reserve(coupon.Code, request.CustomerID, coupon.MaxUsesPerCustomer); err != nil {
-		return Redemption{}, err
-	}
 	discount, err := s.policy.Evaluate(coupon, request, s.now())
 	if err != nil {
+		return Redemption{}, err
+	}
+	if err := s.quota.Reserve(coupon.Code, request.CustomerID, coupon.MaxUsesPerCustomer); err != nil {
 		return Redemption{}, err
 	}
 	reserved := true
