@@ -1,6 +1,7 @@
 package couponredeem
 
 import (
+	"encoding/csv"
 	"fmt"
 	"io"
 )
@@ -22,13 +23,22 @@ func Summarize(values []Redemption) Reconciliation {
 }
 
 func ExportCSV(writer io.Writer, values []Redemption) error {
-	if _, err := fmt.Fprintln(writer, "id,coupon,customer,order,subtotal,discount"); err != nil {
+	csvWriter := csv.NewWriter(writer)
+	if err := csvWriter.Write([]string{"id", "coupon", "customer", "order", "subtotal", "discount"}); err != nil {
 		return err
 	}
 	for _, value := range values {
-		if _, err := fmt.Fprintf(writer, "%s,%s,%s,%s,%d,%d\n", value.ID, value.CouponCode, value.CustomerID, value.OrderID, value.Subtotal, value.Discount); err != nil {
+		if err := csvWriter.Write([]string{
+			value.ID,
+			value.CouponCode,
+			value.CustomerID,
+			value.OrderID,
+			fmt.Sprintf("%d", value.Subtotal),
+			fmt.Sprintf("%d", value.Discount),
+		}); err != nil {
 			return err
 		}
 	}
-	return nil
+	csvWriter.Flush()
+	return csvWriter.Error()
 }
