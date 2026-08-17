@@ -60,3 +60,26 @@ func TestBatchAndReport(t *testing.T) {
 		t.Fatalf("CSV records=%d err=%v", len(records), err)
 	}
 }
+
+func TestRedemptionWithOptionalReceiptWriter(t *testing.T) {
+	withoutReceipts, ledger, quota := testService(t, nil)
+	request := RedemptionRequest{CouponCode: "SAVE20", CustomerID: "no-receipt", OrderID: "order-no-receipt", Channel: "web", Subtotal: 5000}
+	result, err := withoutReceipts.Redeem(context.Background(), request)
+	if err != nil {
+		t.Fatalf("redemption without receipts failed: %v", err)
+	}
+	if result.Discount != 1000 || len(ledger.ListByCustomer(request.CustomerID)) != 1 || quota.Used("SAVE20", request.CustomerID) != 1 {
+		t.Fatalf("redemption state was not preserved: %+v", result)
+	}
+
+	receipts := NewMemoryReceipts()
+	withReceipts, _, _ := testService(t, receipts)
+	withReceiptRequest := RedemptionRequest{CouponCode: "SAVE20", CustomerID: "with-receipt", OrderID: "order-with-receipt", Channel: "store", Subtotal: 5000}
+	withReceiptResult, err := withReceipts.Redeem(context.Background(), withReceiptRequest)
+	if err != nil {
+		t.Fatalf("redemption with receipts failed: %v", err)
+	}
+	if _, ok := receipts.Get(withReceiptResult.ID); !ok {
+		t.Fatalf("receipt was not written for %s", withReceiptResult.ID)
+	}
+}
