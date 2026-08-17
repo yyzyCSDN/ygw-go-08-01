@@ -65,8 +65,10 @@ func (s *Service) Redeem(ctx context.Context, request RedemptionRequest) (Redemp
 		return Redemption{}, err
 	}
 	reserved = false
-	if err := s.receipts.Write(value); err != nil {
-		return Redemption{}, fmt.Errorf("write receipt for %s: %w", value.ID, err)
+	if s.receipts != nil {
+		if err := s.receipts.Write(value); err != nil {
+			return Redemption{}, fmt.Errorf("write receipt for %s: %w", value.ID, err)
+		}
 	}
 	s.audit.Record(AuditEvent{OrderID: request.OrderID, Action: "redeemed", Detail: value.ID, At: s.now()})
 	return cloneRedemption(value), nil
