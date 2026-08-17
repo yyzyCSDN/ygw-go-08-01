@@ -56,7 +56,7 @@ func (s *Service) Redeem(ctx context.Context, request RedemptionRequest) (Redemp
 			s.quota.Restore(coupon.Code, request.CustomerID)
 		}
 	}()
-	if err := s.fraud.Check(context.WithoutCancel(ctx), request); err != nil {
+	if err := s.fraud.Check(ctx, request); err != nil {
 		return Redemption{}, fmt.Errorf("%w: %v", ErrFraudRejected, err)
 	}
 	value := Redemption{CouponCode: coupon.Code, CustomerID: request.CustomerID, OrderID: request.OrderID, Channel: request.Channel, Subtotal: request.Subtotal, Discount: discount, Adjustments: []Adjustment{{Reason: "coupon:" + coupon.Code, Amount: -discount}}, RedeemedAt: s.now()}

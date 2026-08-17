@@ -60,3 +60,41 @@ func TestBatchAndReport(t *testing.T) {
 		t.Fatalf("CSV records=%d err=%v", len(records), err)
 	}
 }
+
+type cancellationAwareFraudChecker struct {
+	started chan struct{}
+}
+
+func (c *cancellationAwareFraudChecker) Check(ctx context.Context, _ RedemptionRequest) error {
+	close(c.started)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRedeemPropagatesCancellationToFraudCheck(t *testing.T) {
+	checker := &cancellationAwareFraudChecker{started: make(chan struct{})}
+	service, ledger, quota := testService(t, NewMemoryReceipts())
+	service.fraud = checker
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.Redeem(ctx, RedemptionRequest{CouponCode: "SAVE20", CustomerID: "customer", OrderID: "order", Channel: "web", Subtotal: 5000})
+		done <- err
+	}()
+	<-checker.started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrFraudRejected) {
+			t.Fatalf("expected fraud cancellation, got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("redemption did not stop after cancellation")
+	}
+	if got := len(ledger.All()); got != 0 {
+		t.Fatalf("canceled redemption wrote %d ledger entries", got)
+	}
+	if got := quota.Used("SAVE20", "customer"); got != 0 {
+		t.Fatalf("canceled redemption retained quota: %d", got)
+	}
+}
