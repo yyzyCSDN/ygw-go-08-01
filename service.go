@@ -46,16 +46,19 @@ func (s *Service) Redeem(ctx context.Context, request RedemptionRequest) (Redemp
 	if err := s.quota.Reserve(coupon.Code, request.CustomerID, coupon.MaxUsesPerCustomer); err != nil {
 		return Redemption{}, err
 	}
-	discount, err := s.policy.Evaluate(coupon, request, s.now())
-	if err != nil {
-		return Redemption{}, err
-	}
+	// Register the restore before any rule that may reject the request: a denied
+	// channel or inactive coupon must not consume the per-customer quota, only a
+	// fully committed redemption should.
 	reserved := true
 	defer func() {
 		if reserved {
 			s.quota.Restore(coupon.Code, request.CustomerID)
 		}
 	}()
+	discount, err := s.policy.Evaluate(coupon, request, s.now())
+	if err != nil {
+		return Redemption{}, err
+	}
 	if err := s.fraud.Check(ctx, request); err != nil {
 		return Redemption{}, fmt.Errorf("%w: %v", ErrFraudRejected, err)
 	}
